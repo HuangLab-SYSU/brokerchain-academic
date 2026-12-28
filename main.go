@@ -7,6 +7,7 @@ import (
 	"blockEmulator/global"
 	"blockEmulator/networks"
 	"blockEmulator/params"
+	"blockEmulator/seniorsync"
 	"blockEmulator/utils"
 	"bufio"
 	"bytes"
@@ -244,10 +245,11 @@ func ethGetTransactionCount(address string) (uint64, error) {
 
 // sendEthRawTransaction constructs, signs, and broadcasts a transfer transaction
 // via standard eth_sendRawTransaction to the Supervisor.
-//   to: recipient address (may or may not have 0x prefix)
-//   value: transfer amount in display unit (e.g. "10" = 10 BKC, converted to wei internally)
-//   gasPriceGwei: gas price in Gwei (converted to wei internally)
-//   gasLimitStr: gas limit (optional, default 21000 if empty)
+//
+//	to: recipient address (may or may not have 0x prefix)
+//	value: transfer amount in display unit (e.g. "10" = 10 BKC, converted to wei internally)
+//	gasPriceGwei: gas price in Gwei (converted to wei internally)
+//	gasLimitStr: gas limit (optional, default 21000 if empty)
 func sendEthRawTransaction(to, value, gasPriceGwei, gasLimitStr string) (string, error) {
 	privateKey, err := crypto.HexToECDSA(global.PrivateKey)
 	if err != nil {
@@ -1316,6 +1318,16 @@ mainMenu:
 	}
 
 	Runhttp()
+	if global.Senior.Load() {
+		for {
+			if err := seniorsync.StartAndSync(); err == nil {
+				break
+			} else {
+				PrintLog("Senior data sync failed: %v, retrying...", err)
+				time.Sleep(5 * time.Second)
+			}
+		}
+	}
 	f := false
 	global.Randomstr = uuid.New().String()
 	for {
@@ -2387,6 +2399,9 @@ func Runhttp() {
 	loadTemplates(r)
 	r.GET("/", func(c *gin.Context) {
 		c.HTML(http.StatusOK, "index.html", nil)
+	})
+	r.GET("/senior/sync/status", func(c *gin.Context) {
+		c.JSON(http.StatusOK, seniorsync.GetStatus())
 	})
 
 	r.POST("/", func(c *gin.Context) {
